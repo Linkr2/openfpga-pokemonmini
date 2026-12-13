@@ -19,6 +19,11 @@ jobs:
           docker run --rm -v "$PWD/src/fpga":/build -w /build raetro/quartus:21.1 \
             quartus_sh --flow compile ap_core
 
+      - name: Report worst timing paths
+        run: |
+          docker run --rm -v "$PWD/src/fpga":/build -w /build raetro/quartus:21.1 \
+            quartus_sta -t /build/timing_paths.tcl || true
+
       - name: Show timing summary
         run: cat src/fpga/output_files/ap_core.sta.summary
 
@@ -33,3 +38,10 @@ jobs:
         with:
           name: agg23.PokemonMini
           path: package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quartus-reports
+          path: |
+            src/fpga/output_files/*.rpt
+            src/fpga/output_files/*.summary
