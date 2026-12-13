@@ -3,12 +3,44 @@
     "magic": "APF_VER_1",
     "scaler_modes": [
       {
-        "width": 288,
-        "height": 192,
+        "width": 96,
+        "height": 64,
         "aspect_w": 3,
         "aspect_h": 2,
         "rotation": 0,
         "mirror": 0
+      }
+    ],
+    "display_modes": [
+      {
+        "id": "0x20"
+      },
+      {
+        "id": "0x21"
+      },
+      {
+        "id": "0x22"
+      },
+      {
+        "id": "0x23"
+      },
+      {
+        "id": "0x30"
+      },
+      {
+        "id": "0x31"
+      },
+      {
+        "id": "0x40"
+      },
+      {
+        "id": "0x41"
+      },
+      {
+        "id": "0xE0"
+      },
+      {
+        "id": "0xE1"
       }
     ]
   }

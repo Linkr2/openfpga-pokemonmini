@@ -55,6 +55,8 @@ input   wire    [31:0]  savestate_size,
 input   wire    [31:0]  savestate_maxloadsize,
 
 output  reg             osnotify_inmenu,
+output  reg     [7:0]   osnotify_displaymode,       // ID of the Display Mode the user selected (0 = none)
+output  reg             osnotify_grayscale,         // set when the Display Mode needs pure grayscale video
 
 output  reg             savestate_start,        // core should detect rising edge on this,
 input   wire            savestate_start_ack,    // and then assert ack for at least 1 cycle
@@ -170,6 +172,8 @@ initial begin
     savestate_start <= 0;
     savestate_load <= 0;
     osnotify_inmenu <= 0;
+    osnotify_displaymode <= 0;
+    osnotify_grayscale <= 0;
     status_setup_done_queue <= 0;
 end
     
@@ -383,6 +387,16 @@ always @(posedge clk) begin
         16'h00B0: begin
             // OS Notify: Menu State
             osnotify_inmenu <= host_20[0];
+            hstate <= ST_DONE_OK;
+        end
+        16'h00B8: begin
+            // OS Notify: Display Mode
+            // [15:8] is the Display Mode ID, [0] is set when the mode needs the
+            // core to output full-range grayscale (the non-color LCD modes).
+            // Those modes only activate if we answer with 16'h444D
+            osnotify_displaymode <= host_20[15:8];
+            osnotify_grayscale <= host_20[0];
+            host_40 <= host_20[0] ? 32'h0000444D : 32'h0;
             hstate <= ST_DONE_OK;
         end
         default: begin

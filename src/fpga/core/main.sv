@@ -19,6 +19,8 @@ module pokemonmini (
 
     // Settings
     input wire blending_enabled,
+    // Output pure black/white instead of the LCD tint. Required by the Pocket's monochrome LCD Display Modes
+    input wire grayscale_enabled,
 
     // Data in
     input wire        ioctl_wr,
@@ -101,10 +103,24 @@ module pokemonmini (
 
   reg hs, vs, hbl, vbl;
 
-  assign hsync  = hs;
-  assign vsync  = vs;
-  assign hblank = hbl;
-  assign vblank = vbl;
+  // The pixel color lags the position counters by two clk_sys_32 cycles (framebuffer read, then
+  // the color register). Delay sync and blanking by the same amount so that blanking and the
+  // color it qualifies always change on the same edge. Otherwise the slower video clock can
+  // sample new blanking with the previous pixel's color, which shifts the image right by one
+  // output pixel (a whole LCD pixel now that the image is no longer pre-scaled)
+  reg [1:0] hs_delay, vs_delay, hbl_delay, vbl_delay;
+
+  always @(posedge clk_sys_32) begin
+    hs_delay  <= {hs_delay[0], hs};
+    vs_delay  <= {vs_delay[0], vs};
+    hbl_delay <= {hbl_delay[0], hbl};
+    vbl_delay <= {vbl_delay[0], vbl};
+  end
+
+  assign hsync  = hs_delay[1];
+  assign vsync  = vs_delay[1];
+  assign hblank = hbl_delay[1];
+  assign vblank = vbl_delay[1];
 
   localparam H_WIDTH = 9'd407;
   localparam V_HEIGHT = 9'd262;
@@ -342,22 +358,34 @@ module pokemonmini (
         contrast_level_map[{contrast,1'b0}];
   endfunction
 
+  // Registered together with the framebuffer read, so the bit select and the "inside the image"
+  // check always belong to the same pixel as the framebuffer byte they are used with
+  reg [2:0] fb_read_bit;
+  reg pixel_in_image;
+  always @(posedge clk_sys_32) begin
+    fb_read_bit <= img_ypos[2:0];
+    pixel_in_image <= xpos >= img_start_x && ypos >= img_start_y && xpos < img_start_x + LCD_XSIZE && ypos < img_start_y + LCD_YSIZE;
+  end
+
   // 5-shades
   wire [9:0] pixel_4frame_blend = {2'b0, get_pixel_intensity(
-      fb_read[fb_read_index-0][img_ypos[2:0]], lcd_contrast_latch[fb_read_index-0]
+      fb_read[fb_read_index-0][fb_read_bit], lcd_contrast_latch[fb_read_index-0]
   )} + {2'b0, get_pixel_intensity(
-      fb_read[fb_read_index-1][img_ypos[2:0]], lcd_contrast_latch[fb_read_index-1]
+      fb_read[fb_read_index-1][fb_read_bit], lcd_contrast_latch[fb_read_index-1]
   )} + {2'b0, get_pixel_intensity(
-      fb_read[fb_read_index-2][img_ypos[2:0]], lcd_contrast_latch[fb_read_index-2]
+      fb_read[fb_read_index-2][fb_read_bit], lcd_contrast_latch[fb_read_index-2]
   )} + {2'b0, get_pixel_intensity(
-      fb_read[fb_read_index-3][img_ypos[2:0]], lcd_contrast_latch[fb_read_index-3]
+      fb_read[fb_read_index-3][fb_read_bit], lcd_contrast_latch[fb_read_index-3]
   )};
 
   wire [7:0] pixel_intensity = (blend_mode == 0) ? get_pixel_intensity(
-      fb_read[fb_read_index][img_ypos[2:0]], lcd_contrast_latch[fb_read_index]
+      fb_read[fb_read_index][fb_read_bit], lcd_contrast_latch[fb_read_index]
   ) : pixel_4frame_blend[9:2];
 
-  wire zoom_enable = !status[30];
+  // The upstream MiSTer core can pre-scale the image 3x (288x192). On Pocket that makes the
+  // scaler and the Display Modes treat every LCD pixel as a 3x3 block, so always output the
+  // native 96x64 image and let the Pocket do all of the scaling
+  wire zoom_enable = 1'b0;
   wire [1:0] zoom_mode = 2'd2 - status[29:28];
   reg [8:0] xpos, ypos;
   // 3x integer scaling
@@ -424,11 +452,17 @@ module pokemonmini (
 
     // @todo: Perhaps make intensity go to 256 instead of 255. Then we can just
     // shift the final color result instead of dividing by 255.
-    if(xpos >= img_start_x && ypos >= img_start_y && xpos < img_start_x + LCD_XSIZE && ypos < img_start_y + LCD_YSIZE)
-    begin
-      pixel_value_red   <= ({8'h0, 8'hFF - pixel_intensity} * OFF_COLOR[0] + {8'h0, pixel_intensity} * ON_COLOR[0]) / 16'd255;
-      pixel_value_green <= ({8'h0, 8'hFF - pixel_intensity} * OFF_COLOR[1] + {8'h0, pixel_intensity} * ON_COLOR[1]) / 16'd255;
-      pixel_value_blue  <= ({8'h0, 8'hFF - pixel_intensity} * OFF_COLOR[2] + {8'h0, pixel_intensity} * ON_COLOR[2]) / 16'd255;
+    if (pixel_in_image) begin
+      if (grayscale_enabled) begin
+        // Full range grayscale: an off pixel is white, a fully on pixel is black
+        pixel_value_red   <= 8'hFF - pixel_intensity;
+        pixel_value_green <= 8'hFF - pixel_intensity;
+        pixel_value_blue  <= 8'hFF - pixel_intensity;
+      end else begin
+        pixel_value_red   <= ({8'h0, 8'hFF - pixel_intensity} * OFF_COLOR[0] + {8'h0, pixel_intensity} * ON_COLOR[0]) / 16'd255;
+        pixel_value_green <= ({8'h0, 8'hFF - pixel_intensity} * OFF_COLOR[1] + {8'h0, pixel_intensity} * ON_COLOR[1]) / 16'd255;
+        pixel_value_blue  <= ({8'h0, 8'hFF - pixel_intensity} * OFF_COLOR[2] + {8'h0, pixel_intensity} * ON_COLOR[2]) / 16'd255;
+      end
     end else begin
       pixel_value_red   <= 8'd0;
       pixel_value_green <= 8'd0;

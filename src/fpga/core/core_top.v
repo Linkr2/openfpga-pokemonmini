@@ -381,6 +381,10 @@ module core_top (
   wire savestate_load_err;
 
   wire osnotify_inmenu;
+  // Display Mode the user picked on the Pocket. `osnotify_grayscale` is set for the monochrome
+  // LCD modes, which need the core to output pure grayscale video
+  wire [7:0] osnotify_displaymode;
+  wire osnotify_grayscale;
   wire [31:0] rtc_seconds;
   wire [31:0] rtc_date;
   wire [31:0] rtc_time;
@@ -445,7 +449,9 @@ module core_top (
       .savestate_load_ok  (savestate_load_ok),
       .savestate_load_err (savestate_load_err),
 
-      .osnotify_inmenu(osnotify_inmenu),
+      .osnotify_inmenu     (osnotify_inmenu),
+      .osnotify_displaymode(osnotify_displaymode),
+      .osnotify_grayscale  (osnotify_grayscale),
 
       .datatable_addr(datatable_addr),
       .datatable_wren(datatable_wren),
@@ -592,13 +598,14 @@ module core_top (
   reg blending_enabled;
 
   synch_3 #(
-      .WIDTH(3)
+      .WIDTH(4)
   ) settings_s (
-      {blending_enabled, save_download, ioctl_download},
-      {blending_enabled_s, save_download_s, ioctl_download_s},
+      {osnotify_grayscale, blending_enabled, save_download, ioctl_download},
+      {grayscale_enabled_s, blending_enabled_s, save_download_s, ioctl_download_s},
       clk_sys_32
   );
 
+  wire grayscale_enabled_s;
   wire blending_enabled_s;
   wire save_download_s;
   wire ioctl_download_s;
@@ -625,7 +632,8 @@ module core_top (
       .dpad_right(cont1_key_s[3]),
 
       // Settings
-      .blending_enabled(blending_enabled_s),
+      .blending_enabled (blending_enabled_s),
+      .grayscale_enabled(grayscale_enabled_s),
 
       // Data in
       .ioctl_wr(ioctl_wr),

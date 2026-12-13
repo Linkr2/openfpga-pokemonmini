@@ -7,12 +7,12 @@
       "description": "A small handheld Tamagotchi-like console by Nintendo",
       "author": "agg23",
       "url": "https://github.com/agg23/openfpga-pokemonmini",
-      "version": "0.2.0",
-      "date_release": "2022-11-12"
+      "version": "0.3.0",
+      "date_release": "2026-12-08"
     },
     "framework": {
       "target_product": "Analogue Pocket",
-      "version_required": "1.1",
+      "version_required": "2.0",
       "sleep_supported": false,
       "dock": {
         "supported": true,

@@ -23,6 +23,8 @@ ROMs should be placed in `/Assets/poke_mini/common`.
 
 The Pokemon Mini LCD refreshes at up to 75Hz, but the Pocket and Dock is limited to ~60Hz. The core uses a four frame buffer to attempt to mitigate tearing effects, but it still will display some artifacts
 
+The core outputs the LCD's native 96x64 resolution and leaves all scaling to the Pocket, so each LCD pixel is treated as a single pixel by the scaler and by the Display Modes (requires Analogue OS 2.0 or newer). The monochrome LCD Display Modes (`Grayscale LCD`, `Original GB DMG`, `Original GBP`, `Original GBP Light`) are supported; while one is selected, the core switches from its green tint to pure grayscale so the Pocket can apply the mode's own colors.
+
 The `Frame Blend` option is provided to mimic the LCD persistence effect that some games take advantage of. Please note that this will further introduce video artifacts when motion occurs.
 
 ### Rumble
