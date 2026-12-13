@@ -696,7 +696,21 @@ module core_top (
   assign video_vs = video_vs_reg;
   assign video_hs = video_hs_reg;
 
-  wire de = ~(h_blank || v_blank);
+  // The core generates video on clk_sys_32, which is five times the video clock, and its
+  // signals change on rising edges of clk_sys_32. Every rising edge of the video clock lines up
+  // with one of those, so sampling there can catch the signals mid-change. The falling edge of
+  // the video clock always sits half a clk_sys_32 cycle away from any change, so sample there
+  reg de;
+  reg hs_core_s;
+  reg vs_core_s;
+  reg [23:0] rgb_core_s;
+
+  always @(negedge clk_vid_2_5) begin
+    de <= ~(h_blank || v_blank);
+    hs_core_s <= video_hs_core;
+    vs_core_s <= video_vs_core;
+    rgb_core_s <= vid_rgb_core;
+  end
 
   reg [2:0] hs_delay;
   reg hs_prev;
@@ -710,7 +724,7 @@ module core_top (
     if (de) begin
       video_de_reg  <= 1;
 
-      video_rgb_reg <= vid_rgb_core;
+      video_rgb_reg <= rgb_core_s;
     end
 
     if (hs_delay > 0) begin
@@ -721,15 +735,15 @@ module core_top (
       video_hs_reg <= 1;
     end
 
-    if (~hs_prev && video_hs_core) begin
+    if (~hs_prev && hs_core_s) begin
       // HSync went high. Delay by 6 cycles to prevent overlapping with VSync
       hs_delay <= 7;
     end
 
     // Set VSync to be high for a single cycle on the rising edge of the VSync coming out of the core
-    video_vs_reg <= ~vs_prev && video_vs_core;
-    hs_prev <= video_hs_core;
-    vs_prev <= video_vs_core;
+    video_vs_reg <= ~vs_prev && vs_core_s;
+    hs_prev <= hs_core_s;
+    vs_prev <= vs_core_s;
   end
 
 
