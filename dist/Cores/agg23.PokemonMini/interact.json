@@ -12,6 +12,46 @@
         "writeonly": true,
         "defaultval": 0,
         "value": 1
+      },
+      {
+        "name": "Palette",
+        "id": 21,
+        "type": "list",
+        "enabled": true,
+        "address": "0x00000104",
+        "persist": true,
+        "writeonly": true,
+        "defaultval": 0,
+        "options": [
+          {
+            "value": 0,
+            "name": "Original"
+          },
+          {
+            "value": 1,
+            "name": "Gray"
+          },
+          {
+            "value": 2,
+            "name": "Blue"
+          },
+          {
+            "value": 3,
+            "name": "Teal"
+          },
+          {
+            "value": 4,
+            "name": "Amber"
+          },
+          {
+            "value": 5,
+            "name": "Red"
+          },
+          {
+            "value": 6,
+            "name": "Sepia"
+          }
+        ]
       }
     ],
     "messages": []

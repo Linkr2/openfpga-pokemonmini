@@ -21,6 +21,8 @@ module pokemonmini (
     input wire blending_enabled,
     // Output pure black/white instead of the LCD tint. Required by the Pocket's monochrome LCD Display Modes
     input wire grayscale_enabled,
+    // 0: Original, 1: Gray, 2: Blue, 3: Teal, 4: Amber, 5: Red, 6: Sepia
+    input wire [2:0] lcd_palette,
 
     // Data in
     input wire        ioctl_wr,
@@ -154,6 +156,9 @@ module pokemonmini (
   (* ramstyle = "no_rw_check" *) reg [7:0] fb3[768];
   reg [1:0] fb_write_index = 0;
   reg [1:0] fb_read_index = 0;
+  // The framebuffer being shown. Only changes between video frames, so a game frame that
+  // finishes while the screen is being drawn can't show up halfway down it (tearing)
+  reg [1:0] fb_display_index = 0;
   wire [9:0] fb_read_address = {1'b0, LCD_XSIZE} * {5'b0, img_ypos[6:3]} + img_xpos;
   wire [9:0] fb_write_address = {1'b0, LCD_XSIZE} * {5'b0, lcd_read_ypos} + {1'b0, lcd_read_xpos};
   reg [7:0] fb0_read;
@@ -217,8 +222,20 @@ module pokemonmini (
 
   wire blend_mode = blending_enabled;
 
-  localparam bit [7:0] OFF_COLOR[0:2] = '{8'hB7, 8'hCA, 8'hB7};
-  localparam bit [7:0] ON_COLOR[0:2] = '{8'h04, 8'h16, 8'h04};
+  // Palettes from the upstream MiSTer core
+  localparam bit [7:0] palette_off_red_map[0:7] = '{8'hB7, 8'hE0, 8'hD8, 8'hD0, 8'hF7, 8'hFF, 8'hE8, 8'hB7};
+  localparam bit [7:0] palette_off_green_map[0:7] = '{8'hCA, 8'hE0, 8'hE5, 8'hF0, 8'hE7, 8'hD9, 8'hD8, 8'hCA};
+  localparam bit [7:0] palette_off_blue_map[0:7] = '{8'hB7, 8'hE0, 8'hFF, 8'hF0, 8'hC6, 8'hD9, 8'hB8, 8'hB7};
+  localparam bit [7:0] palette_on_red_map[0:7] = '{8'h04, 8'h10, 8'h1A, 8'h0A, 8'h6A, 8'h72, 8'h4C, 8'h04};
+  localparam bit [7:0] palette_on_green_map[0:7] = '{8'h16, 8'h10, 8'h36, 8'h3A, 8'h34, 8'h0B, 8'h2E, 8'h16};
+  localparam bit [7:0] palette_on_blue_map[0:7] = '{8'h04, 8'h10, 8'h7A, 8'h3A, 8'h00, 8'h12, 8'h12, 8'h04};
+
+  wire [7:0] palette_off_red = palette_off_red_map[lcd_palette];
+  wire [7:0] palette_off_green = palette_off_green_map[lcd_palette];
+  wire [7:0] palette_off_blue = palette_off_blue_map[lcd_palette];
+  wire [7:0] palette_on_red = palette_on_red_map[lcd_palette];
+  wire [7:0] palette_on_green = palette_on_green_map[lcd_palette];
+  wire [7:0] palette_on_blue = palette_on_blue_map[lcd_palette];
 
   // Contrast level on light and dark pixel
   localparam bit [7:0] contrast_level_map[128] = '{
@@ -369,17 +386,17 @@ module pokemonmini (
 
   // 5-shades
   wire [9:0] pixel_4frame_blend = {2'b0, get_pixel_intensity(
-      fb_read[fb_read_index-0][fb_read_bit], lcd_contrast_latch[fb_read_index-0]
+      fb_read[fb_display_index-0][fb_read_bit], lcd_contrast_latch[fb_display_index-0]
   )} + {2'b0, get_pixel_intensity(
-      fb_read[fb_read_index-1][fb_read_bit], lcd_contrast_latch[fb_read_index-1]
+      fb_read[fb_display_index-1][fb_read_bit], lcd_contrast_latch[fb_display_index-1]
   )} + {2'b0, get_pixel_intensity(
-      fb_read[fb_read_index-2][fb_read_bit], lcd_contrast_latch[fb_read_index-2]
+      fb_read[fb_display_index-2][fb_read_bit], lcd_contrast_latch[fb_display_index-2]
   )} + {2'b0, get_pixel_intensity(
-      fb_read[fb_read_index-3][fb_read_bit], lcd_contrast_latch[fb_read_index-3]
+      fb_read[fb_display_index-3][fb_read_bit], lcd_contrast_latch[fb_display_index-3]
   )};
 
   wire [7:0] pixel_intensity = (blend_mode == 0) ? get_pixel_intensity(
-      fb_read[fb_read_index][fb_read_bit], lcd_contrast_latch[fb_read_index]
+      fb_read[fb_display_index][fb_read_bit], lcd_contrast_latch[fb_display_index]
   ) : pixel_4frame_blend[9:2];
 
   // The upstream MiSTer core can pre-scale the image 3x (288x192). On Pocket that makes the
@@ -411,7 +428,12 @@ module pokemonmini (
         hpos <= 0;
         vpos <= vpos + 1;
 
-        if (vpos == V_HEIGHT - 1'd1) vpos <= 0;
+        if (vpos == V_HEIGHT - 1'd1) begin
+          vpos <= 0;
+          // Start of a new video frame, well inside vertical blanking. Pick up the newest
+          // complete framebuffer
+          fb_display_index <= fb_read_index;
+        end
       end
 
       if (vbl) begin
@@ -459,9 +481,9 @@ module pokemonmini (
         pixel_value_green <= 8'hFF - pixel_intensity;
         pixel_value_blue  <= 8'hFF - pixel_intensity;
       end else begin
-        pixel_value_red   <= ({8'h0, 8'hFF - pixel_intensity} * OFF_COLOR[0] + {8'h0, pixel_intensity} * ON_COLOR[0]) / 16'd255;
-        pixel_value_green <= ({8'h0, 8'hFF - pixel_intensity} * OFF_COLOR[1] + {8'h0, pixel_intensity} * ON_COLOR[1]) / 16'd255;
-        pixel_value_blue  <= ({8'h0, 8'hFF - pixel_intensity} * OFF_COLOR[2] + {8'h0, pixel_intensity} * ON_COLOR[2]) / 16'd255;
+        pixel_value_red   <= ({8'h0, 8'hFF - pixel_intensity} * palette_off_red + {8'h0, pixel_intensity} * palette_on_red) / 16'd255;
+        pixel_value_green <= ({8'h0, 8'hFF - pixel_intensity} * palette_off_green + {8'h0, pixel_intensity} * palette_on_green) / 16'd255;
+        pixel_value_blue  <= ({8'h0, 8'hFF - pixel_intensity} * palette_off_blue + {8'h0, pixel_intensity} * palette_on_blue) / 16'd255;
       end
     end else begin
       pixel_value_red   <= 8'd0;

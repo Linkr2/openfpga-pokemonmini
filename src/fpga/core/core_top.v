@@ -334,6 +334,9 @@ module core_top (
         32'h100: begin
           blending_enabled <= bridge_wr_data[0];
         end
+        32'h104: begin
+          lcd_palette <= bridge_wr_data[2:0];
+        end
       endcase
     end
   end
@@ -596,14 +599,17 @@ module core_top (
 
   // Settings
   reg blending_enabled;
+  reg [2:0] lcd_palette = 0;
 
   synch_3 #(
-      .WIDTH(4)
+      .WIDTH(7)
   ) settings_s (
-      {osnotify_grayscale, blending_enabled, save_download, ioctl_download},
-      {grayscale_enabled_s, blending_enabled_s, save_download_s, ioctl_download_s},
+      {lcd_palette, osnotify_grayscale, blending_enabled, save_download, ioctl_download},
+      {lcd_palette_s, grayscale_enabled_s, blending_enabled_s, save_download_s, ioctl_download_s},
       clk_sys_32
   );
+
+  wire [2:0] lcd_palette_s;
 
   wire grayscale_enabled_s;
   wire blending_enabled_s;
@@ -634,6 +640,7 @@ module core_top (
       // Settings
       .blending_enabled (blending_enabled_s),
       .grayscale_enabled(grayscale_enabled_s),
+      .lcd_palette      (lcd_palette_s),
 
       // Data in
       .ioctl_wr(ioctl_wr),
